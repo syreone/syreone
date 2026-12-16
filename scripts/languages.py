@@ -52,7 +52,12 @@ LANGUAGES = {
     ".html": "HTML", ".css": "CSS", ".scss": "CSS", ".sql": "SQL", ".sh": "Shell",
     ".kt": "Kotlin", ".rs": "Rust", ".go": "Go", ".cs": "C#",
 }
-MAX_ROWS = 8
+
+MAX_LANGUAGES = 6
+MIN_SHARE = 0.01  # leave out languages under 1%
+# Greys for light and dark mode, from the most used language to the least
+GREYS = [("#111111", "#f5f5f5"), ("#4b4b4b", "#c8c8c8"), ("#6e6e6e", "#a5a5a5"),
+         ("#8c8c8c", "#878787"), ("#aaaaaa", "#696969"), ("#c8c8c8", "#4b4b4b")]
 
 
 def git(*args, token=None):
@@ -119,44 +124,42 @@ def short(n):
 
 def draw(languages, commits, projects):
     total = sum(languages.values())
-    rows = languages.most_common(MAX_ROWS)
-    biggest = rows[0][1]
-    bar_x, bar_width, top, row_height = 130, 400, 88, 30
-    height = top + len(rows) * row_height + 34
-    body = []
-    for i, (name, lines) in enumerate(rows):
-        y = top + i * row_height
-        width = max(3, bar_width * lines / biggest)
-        r = min(4, width / 2)
-        body.append(
-            f'<text class="name" x="24" y="{y + 11}">{escape(name)}</text>'
-            f'<path class="bar" d="M{bar_x} {y}h{width - r:.1f}q{r} 0 {r} {r}v{14 - 2 * r}'
-            f'q0 {r} -{r} {r}h-{width - r:.1f}z"/>'
-            f'<text class="value" x="612" y="{y + 11}" text-anchor="end">{short(lines)}</text>'
-            f'<text class="muted" x="676" y="{y + 11}" text-anchor="end">{100 * lines / total:.1f}%</text>')
-    summary = f"{short(total)} lines across {commits} commits in {projects} projects"
-    label = "; ".join(f"{name} {short(lines)} lines" for name, lines in rows)
-    rows_svg = "\n  ".join(body)
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 {height}" width="700" height="{height}" role="img" aria-label="{escape(summary)}. {escape(label)}">
+    shown = [(name, lines) for name, lines in languages.most_common(MAX_LANGUAGES)
+             if lines / total >= MIN_SHARE]
+    shown_total = sum(lines for _, lines in shown)
+    width, gap, columns = 800, 3, 3
+    height = 28 + 52 * -(-len(shown) // columns)
+
+    bar, legend, light, dark, x = [], [], [], [], 0
+    for i, (name, lines) in enumerate(shown):
+        segment = (width + gap) * lines / shown_total
+        bar.append(f'<rect class="c{i}" x="{x:.1f}" y="4" width="{segment - gap:.1f}" height="14"/>')
+        x += segment
+        left, y = i % columns * 275, 52 + i // columns * 52
+        legend.append(
+            f'<rect class="c{i}" x="{left}" y="{y - 12}" width="12" height="12" rx="2"/>'
+            f'<text class="name" x="{left + 22}" y="{y}">{escape(name)}</text>'
+            f'<text class="muted" x="{left + 22}" y="{y + 21}">'
+            f'{short(lines)} lines · {100 * lines / total:.0f}%</text>')
+        light.append(f".c{i} {{ fill: {GREYS[i][0]}; }}")
+        dark.append(f".c{i} {{ fill: {GREYS[i][1]}; }}")
+
+    label = (f"{short(total)} lines across {commits} commits in {projects} projects: "
+             + ", ".join(f"{name} {short(lines)}" for name, lines in shown))
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" role="img" aria-label="{escape(label)}">
   <style>
-    text {{ font-family: Consolas, 'DejaVu Sans Mono', 'Courier New', monospace; font-size: 14px; fill: #111111; }}
-    .bg {{ fill: #ffffff; stroke: #d4d4d4; }}
-    .title {{ font-size: 18px; font-weight: 700; }}
-    .muted {{ fill: #595959; }}
-    .note {{ font-size: 12px; fill: #595959; }}
-    .bar {{ fill: #111111; }}
+    text {{ font-family: Consolas, 'DejaVu Sans Mono', 'Courier New', monospace; fill: #111111; }}
+    .name {{ font-size: 17px; font-weight: 700; }}
+    .muted {{ font-size: 15px; fill: #595959; }}
+    {" ".join(light)}
     @media (prefers-color-scheme: dark) {{
       text {{ fill: #f5f5f5; }}
-      .bg {{ fill: #000000; stroke: #333333; }}
-      .muted, .note {{ fill: #a3a3a3; }}
-      .bar {{ fill: #f5f5f5; }}
+      .muted {{ fill: #a3a3a3; }}
+      {" ".join(dark)}
     }}
   </style>
-  <rect class="bg" x="0.5" y="0.5" width="699" height="{height - 1}" rx="8"/>
-  <text class="title" x="24" y="36">Languages I work with</text>
-  <text class="muted" x="24" y="60">{escape(summary)}</text>
-  {rows_svg}
-  <text class="note" x="24" y="{height - 16}">Lines added in my own commits. Generated and third-party files left out.</text>
+  {"".join(bar)}
+  {"".join(legend)}
 </svg>
 """
 

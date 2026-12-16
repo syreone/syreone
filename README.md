@@ -15,4 +15,4 @@ Here are some ideas to get you started:
 - ⚡ Fun fact: ...
 -->
 
-![Languages I write](./languages.svg)
+<p><img src="./languages.svg" width="100%" alt="Languages I work with"/></p>
